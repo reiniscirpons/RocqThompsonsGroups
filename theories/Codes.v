@@ -16,7 +16,7 @@ Open Scope order_scope.
 
 (*
   Initially:
-    Binary 1-rooted 
+    Binary 1-rooted
     F, T, V groups
   Milestone:
     F is finitely generated
@@ -27,7 +27,7 @@ Open Scope order_scope.
    Hence we can now use the following notations:
    x <= y <-> x is a prefix of y
    x < y <-> x is a strict prefix of y
-   x >=<y <-> x and y are comparable
+   x >=< y <-> x and y are comparable
    x >< y <-> x and y are incomparable
    *)
 

@@ -4,4 +4,5 @@
 theories/Codes.v
 theories/PrefixOrder.v
 theories/JonssonTarski.v
+theories/ThompsonsV.v
 
