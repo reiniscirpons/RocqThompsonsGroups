@@ -438,32 +438,71 @@ Qed.
 (* TODO(reiniscirpons): Induction on minimum length of element in sequence
  *)
 
+(* TODO(reiniscirpons): Could use bigop here, but minn is not defined
+   as a monoid structure, so seems like a bit too much effort at the moment.
+
+   Oh I messed it up, we can't set 0 there...
+*)
+Definition min_size (code: seq binary_word) := 
+  match code with
+  | [::] => 0
+  | word::code' => foldr (fun x n => minn (size x) n) (size word) code'
+  end.
+
+(*Definition min_size (code: seq binary_word) := *)
+(*  if code == [::] then 0*)
+(*  else foldr (fun word n => minn (size word) n) 0 code.*)
+
+
+(*Lemma min_size_in: forall word (code: seq binary_word),*)
+(*  word \in code -> min_size code <= size word.*)
+
+Lemma min_size_behead: forall (code: seq binary_word),
+  min_size ([seq behead x | x <- code]) == (min_size code).-1.
+Proof.
+  case => [//|word].
+  elim => [/=|word' code /eqP /= ->];
+    first by rewrite size_behead.
+  rewrite size_behead {1}/minn {3}/minn.
+  by case: ifP; case: ifP; lia.
+Qed.
+
+Lemma foldr_minn_zero: forall T (f: T -> nat) s,
+  foldr [fun x n => minn (f x) n] 0 s = 0.
+Proof.
+  move => T f; elim => [//|h t /= ->].
+  by case: (f h).
+Qed.
+
+Lemma min_size0E: forall (code: seq binary_word),
+  (min_size code == 0) = (code == [::]) || ([::] \in code).
+Proof.
+  case => [//|[|letter word] code /=];
+    first by rewrite foldr_minn_zero.
+  rewrite in_cons /=.
+  elim: code => [//|[|letter' word'] code IH /=];
+    first by rewrite min0n.
+  rewrite in_cons /= -{}IH.
+  case:
+    (foldr (fun x : seq bool => [eta minn (size x)]) (size word).+1 code) => [//|n /=].
+  by rewrite minnSS.
+Qed.
 
 Lemma code_of_treeK: forall code,
   prefix_code code ->
   code_of_tree (tree_of_code code) = code.
 Proof.
-  move => code Hpref.
-  case Hnil: ([::] \notin code).
-  - rewrite -{1}[code]child_codeK // tree_of_code_cat
-    !child_code_prepend_behead !tree_of_code_prepend.
-    case: ifP => [/eqP|] Hl; case: ifP => [/eqP|] Hr /=.
-    + by case: code Hpref Hnil Hl Hr => [//|[//|[//|//]]].
-    + case: ifP => [/eqP [] /eqP /tree_of_code_empty|_];
-        first by rewrite Hr.
-    admit.
-    Search tree_of_code.
-  - move/negP: Hnil => /negP Hnil.
-  (*elim => [//|[|letter word] code IH];*)
-  (*  first by move/prefix_code_cons_nil => ->.*)
-  (*move => /=.*)
-  (*case: letter => Hword /= /IH;*)
-  (*case: (tree_of_code code) => /=.*)
-  (*=> [<- /=|l r].*)
-  (*1,3: rewrite code_of_tree_linear_tree /=;*)
-  (*     move: (linear_tree_non_empty word);*)
-  (*     by case: (linear_tree word) => [//|l r _].*)
-  (*- move => /=.*)
+  move => code.
+  (* TODO(reiniscirpons): Is there an idiomatic way of doing this? *)
+  set n := (min_size code).
+  have: (min_size code == n) => [//|].
+  move: n => n.
+  elim: n code => [code|n IH code Hn Hpref].
+  - by rewrite min_size0E => /orP [/eqP -> //|/prefix_code_nil H /H -> //].
+  - case Hnil: ([::] \notin code).
+    + rewrite -{1}[code]child_codeK // tree_of_code_cat.
+      admit. (* TODO(reiniscirpons): Here, prove lemma about the code of a merge. *)
+    + by move: Hpref => /prefix_code_nil H; move/negP: Hnil => /negP /H ->.
 Admitted.
 
 Fixpoint any_leaf (tree:binary_tree): option binary_word :=
