@@ -2,7 +2,7 @@ Require Import ssreflect ssrbool ssrfun.
 From HB Require Import structures.
 From mathcomp Require Import
   ssrnat eqtype choice div seq preorder order path
-  zify.
+  zify bigop.
 From Thompson Require Import PrefixOrder.
 
 Set Implicit Arguments.
@@ -25,7 +25,7 @@ Open Scope order_scope.
 (* NOTE(reiniscirpons): binary_word is now defined in
    PrefixOrder.v, where we also give them the prefix order.
    Hence we can now use the following notations:
-   x <= y <-> x is a prefix of y
+x <= y <-> x is a prefix of y
    x < y <-> x is a strict prefix of y
    x >=< y <-> x and y are comparable
    x >< y <-> x and y are incomparable
@@ -62,7 +62,7 @@ Definition prefix_code (code: seq binary_word): bool :=
    is strictly sorted with respect to the lexicographic order. *)
 Lemma prefix_codeP: forall code,
   reflect
-    (sorted (<%O) (code: seq (seqlexi bool)) /\
+    (sorted (<%O: rel (seqlexi bool)) code /\
       (forall (word1 word2: binary_word),
         word1 \in code ->
         word2 \in code ->
@@ -120,7 +120,8 @@ Definition prepend (letter: bool) (code: seq binary_word):
     [seq letter::word | word <- code].
 
 Lemma prepend_cons: forall letter word code,
-  prepend letter (word::code) = (letter::word)::(prepend letter code).
+  prepend letter (word::code) =
+    (letter::word)::(prepend letter code).
 Proof. done. Qed.
 
 Lemma binary_code_prepend: forall letter code,
@@ -135,7 +136,8 @@ Lemma prefix_code_prepend: forall letter code,
   prefix_code code -> prefix_code (prepend letter code).
 Proof.
   move => letter code;
-  rewrite /prefix_code => /andP [/(binary_code_prepend letter)] -> /=.
+  rewrite /prefix_code => /andP
+    [/(binary_code_prepend letter)] -> /=.
   elim: code => [//|word code /= IH /andP [/allP H /IH ->]].
   apply /andP; split => [|//].
   apply /allP => x /mapP [y /H Hy ->].
@@ -156,6 +158,22 @@ Lemma binary_code_behead: forall {word code},
   binary_code (word::code) -> binary_code code.
 Proof.
   by move => word1 [//|word2 code /= /andP [_ ->]].
+Qed.
+
+Lemma binary_code_consE: forall word code,
+  binary_code (word::code) =
+    (all (<=%O (word: seqlexi bool)) code) && binary_code code.
+Proof.
+  move => word code; elim: code word => [//|word code /= IH word'].
+  rewrite IH /=.
+  case Hword: ((word': seqlexi bool) <= word) => [/=|//].
+  case Hall: (all (>= (word: seqlexi bool)) code) => /=;
+    last by rewrite andbC.
+  case: (binary_code code); rewrite andbC //=.
+  symmetry.
+  move/allP in Hall.
+  apply /allP => x /Hall H.
+  by apply (le_trans Hword H).
 Qed.
 
 Lemma prefix_code_behead: forall word code,
@@ -205,13 +223,14 @@ Qed.
 HB.instance Definition _ :=
   hasDecEq.Build binary_tree binary_tree_eqP.
 
-Fixpoint binary_tree_merge (tree1 tree2: binary_tree): binary_tree :=
-  match tree1, tree2 with
-  | Node l1 r1, Node l2 r2 =>
-    Node (binary_tree_merge l1 l2) (binary_tree_merge r1 r2)
-  | Empty, _ => tree2
-  | _, Empty => tree1
-  end.
+Fixpoint binary_tree_merge (tree1 tree2: binary_tree): 
+  binary_tree :=
+    match tree1, tree2 with
+    | Node l1 r1, Node l2 r2 =>
+      Node (binary_tree_merge l1 l2) (binary_tree_merge r1 r2)
+    | Empty, _ => tree2
+    | _, Empty => tree1
+    end.
 
 Lemma binary_tree_merget0: forall tree,
   binary_tree_merge tree Empty = tree.
@@ -301,8 +320,8 @@ Lemma tree_of_code_empty: forall code,
   reflect (tree_of_code code == Empty) (code == [::]).
 Proof.
   case => /= [|word code]; apply (iffP idP) => //.
-  - case: word => [|[] word] /=;
-    by case: (tree_of_code code).
+  case: word => [|[] word] /=;
+  by case: (tree_of_code code).
 Qed.
 
 Fixpoint code_of_tree (tree: binary_tree): seq binary_word :=
@@ -315,6 +334,17 @@ Fixpoint code_of_tree (tree: binary_tree): seq binary_word :=
       (prepend false (code_of_tree l)) ++
       (prepend true (code_of_tree r))
   end.
+
+Lemma code_of_tree_nil: forall (tree: binary_tree),
+  reflect (code_of_tree tree == [::]) (tree == Empty).
+Proof.
+  elim => /= [|l IHl r IHr]; apply (iffP idP) => //.
+  case: ifP => [//|].
+  case Hl: (code_of_tree l) => [|wl cl //].
+  move: Hl => /eqP /IHl /eqP -> /=.
+  case Hr: (code_of_tree r) => [|wr cr //].
+  by move: Hr => /eqP /IHr /eqP ->.
+Qed.
 
 Lemma code_of_tree_linear_tree: forall word,
   code_of_tree (linear_tree word) = [:: word].
@@ -397,12 +427,10 @@ Qed.
 
 Lemma child_codeK: forall (code: seq (seqlexi bool)),
   prefix_code code ->
-  [::] \notin code ->
+  [::] \in code = false ->
   child_code false code ++ child_code true code = code.
 Proof.
   move => code Hpref Hnil.
-  Check lt_trans.
-  Check irr_sorted_eq.
   apply @lt_sorted_eq with (T := seqlexi bool).
   - case Htrue: (child_code false code) => [|lword lcode] /=.
     + by case/prefix_codeP: (prefix_code_child_code true Hpref).
@@ -418,74 +446,63 @@ Proof.
         by case: lword' => [//|[//|] l'].
   - by case/prefix_codeP: Hpref.
   - move => [|[] l]; rewrite mem_cat !mem_filter // orbC //.
-    by move: Hnil; case: ([::] \in code).
 Qed.
 
-Lemma child_code_prepend_behead: forall letter code,
-  child_code letter code =
-  prepend letter [seq behead word | word <- code & ohead word == Some letter].
+Definition behead_seq (code: seq binary_word) :=
+  [seq behead x | x <- code].
+
+Lemma behead_seq_emptyE: forall code,
+  (behead_seq code == [::]) = (code == [::]).
 Proof.
-  move => letter; elim => [//|word code IH /=].
-  case: ifP => [H /=|//].
-  f_equal.
-  - by move: H; case: word => [//|a l /= /eqP [->]].
-  - by rewrite {1}IH.
+  by move => [//|[//|//]].
 Qed.
 
-
-(* TODO(reiniscirpons): lemma about reconstructing binary
-   code from its children. *)
-(* TODO(reiniscirpons): Induction on minimum length of element in sequence
- *)
-
-(* TODO(reiniscirpons): Could use bigop here, but minn is not defined
-   as a monoid structure, so seems like a bit too much effort at the moment.
-
-   Oh I messed it up, we can't set 0 there...
-*)
-Definition min_size (code: seq binary_word) := 
-  match code with
-  | [::] => 0
-  | word::code' => foldr (fun x n => minn (size x) n) (size word) code'
-  end.
-
-(*Definition min_size (code: seq binary_word) := *)
-(*  if code == [::] then 0*)
-(*  else foldr (fun word n => minn (size word) n) 0 code.*)
-
-
-(*Lemma min_size_in: forall word (code: seq binary_word),*)
-(*  word \in code -> min_size code <= size word.*)
-
-Lemma min_size_behead: forall (code: seq binary_word),
-  min_size ([seq behead x | x <- code]) == (min_size code).-1.
+Lemma child_code_prepend_behead_seq: forall letter code,
+  prepend letter (behead_seq (child_code letter code)) =
+  child_code letter code.
 Proof.
-  case => [//|word].
-  elim => [/=|word' code /eqP /= ->];
-    first by rewrite size_behead.
-  rewrite size_behead {1}/minn {3}/minn.
-  by case: ifP; case: ifP; lia.
+  move => letter.
+  elim => [//|[//|letter' word] code IH /=].
+  case: ifP => [/eqP [->] /=|_]; by rewrite IH.
 Qed.
 
-Lemma foldr_minn_zero: forall T (f: T -> nat) s,
-  foldr [fun x n => minn (f x) n] 0 s = 0.
+Lemma binary_code_child_code_behead_seq: forall letter code,
+  binary_code code ->
+  binary_code (behead_seq (child_code letter code)).
 Proof.
-  move => T f; elim => [//|h t /= ->].
-  by case: (f h).
+  move => letter code; elim: code letter => [//|].
+  move =>
+    [code IH letter /binary_code_behead /(IH letter) //
+    |letter word code IH letter' H /=].
+  case: ifP => [/eqP [<-]|_].
+  - rewrite [X in binary_code X] /=.
+    move: H;
+    rewrite !binary_code_consE =>
+      /andP [/allP Hall /(IH letter) ->].
+    rewrite andbC /=.
+    apply/allP => x /mapP [] [|letter'' word''];
+    rewrite mem_filter // => /andP [/eqP /= [->] /Hall].
+    by rewrite eqhead_lexiE => H ->.
+  - by move/binary_code_behead: H => /(IH letter').
 Qed.
 
-Lemma min_size0E: forall (code: seq binary_word),
-  (min_size code == 0) = (code == [::]) || ([::] \in code).
+Lemma prefix_code_child_code_behead_seq: forall letter code,
+  prefix_code code ->
+  prefix_code (behead_seq (child_code letter code)).
 Proof.
-  case => [//|[|letter word] code /=];
-    first by rewrite foldr_minn_zero.
-  rewrite in_cons /=.
-  elim: code => [//|[|letter' word'] code IH /=];
-    first by rewrite min0n.
-  rewrite in_cons /= -{}IH.
-  case:
-    (foldr (fun x : seq bool => [eta minn (size x)]) (size word).+1 code) => [//|n /=].
-  by rewrite minnSS.
+  move => letter code /andP
+    [/(binary_code_child_code_behead_seq letter)].
+  rewrite /prefix_code => -> /=.
+  elim: code letter => [//|[|letter word] code IH letter'] /=.
+  - case: code IH => [//|word code _ /= /andP [/andP []]].
+    by case: word.
+  - case: ifP =>
+      [/eqP [<-] /= /andP [/allP H /(IH letter) ->]
+      |_ /andP [_ /(IH letter')] //].
+    rewrite andbC /=.
+    apply /allP => x /mapP [] [|letter'' word''];
+    rewrite mem_filter // => /andP [/eqP [->] /H] /=.
+    by rewrite !/(_ >< _) !/(_ >=< _) !eqhead_seqprefixE => H' ->.
 Qed.
 
 Lemma code_of_treeK: forall code,
@@ -494,99 +511,117 @@ Lemma code_of_treeK: forall code,
 Proof.
   move => code.
   (* TODO(reiniscirpons): Is there an idiomatic way of doing this? *)
-  set n := (min_size code).
-  have: (min_size code == n) => [//|].
+  (* NOTE(reiniscirpons): Yep, and this is the way. *)
+  set n := (\max_(w <- code) size w).
+  have: (\max_(w <- code) size w <= n)%N => [//|].
   move: n => n.
-  elim: n code => [code|n IH code Hn Hpref].
-  - by rewrite min_size0E => /orP [/eqP -> //|/prefix_code_nil H /H -> //].
-  - case Hnil: ([::] \notin code).
-    + rewrite -{1}[code]child_codeK // tree_of_code_cat.
-      admit. (* TODO(reiniscirpons): Here, prove lemma about the code of a merge. *)
-    + by move: Hpref => /prefix_code_nil H; move/negP: Hnil => /negP /H ->.
-Admitted.
+  elim/ltn_ind: n code => [[_ [//|w code]|n IH code Hn Hpref]].
+  - rewrite big_cons; case: w => [_ H|a w /=];
+      first by rewrite [[::]::code]prefix_code_nil //.
+    set n := (X in maxn _ X); set m := (X in maxn X _) => H.
+    move: (leq_maxl m n).
+    move/leq_trans => H'.
+    by move/H': H.
+  - case Hnil: ([::] \in code);
+      first by rewrite [code]prefix_code_nil.
+    move: Hn.
+    rewrite -[code]child_codeK // tree_of_code_cat.
+    rewrite -child_code_prepend_behead_seq
+            -(child_code_prepend_behead_seq true)
+            !tree_of_code_prepend.
+    case: ifP => [/eqP ->|]; case: ifP => [/eqP ->|] //=.
+    + case: ifP => [/eqP [/eqP /tree_of_code_empty -> //]|_ H].
+      rewrite big_map /= => Hn.
+      f_equal.
+      set t := (X in _ = X).
+      apply IH with n => [//||];
+        last by apply prefix_code_child_code_behead_seq.
+      apply /bigmax_leqP_seq => w Hw _.
+      enough ((size w).+1 <= n.+1)%N => [//|].
+      move /bigmax_leqP_seq: Hn => {}Hn.
+      by apply Hn.
+    + case: ifP => [/eqP [/eqP /tree_of_code_empty -> //]|_ H].
+      rewrite !cats0 big_map /= => Hn.
+      f_equal.
+      set t := (X in _ = X).
+      apply IH with n => [//||];
+        last by apply prefix_code_child_code_behead_seq.
+      apply /bigmax_leqP_seq => w Hw _.
+      enough ((size w).+1 <= n.+1)%N => [//|].
+      move /bigmax_leqP_seq: Hn => {}Hn.
+      by apply Hn.
+    + case: ifP =>
+        [/eqP [/= _ /eqP /tree_of_code_empty ->]//|_ _ _].
+      rewrite binary_tree_merget0 big_cat /= big_map /=
+          [\max_(i <- prepend _ _) _]big_map /=.
+      set Nl := (X in maxn X _).
+      set Nr := (X in maxn _ X) => Hn.
+      f_equal; f_equal; set t := (X in _ = X).
+      * apply IH with n => [//||];
+          last by apply prefix_code_child_code_behead_seq.
+        apply /bigmax_leqP_seq => w Hw _.
+        enough ((size w).+1 <= n.+1)%N => [//|].
+        move: (leq_maxl Nl Nr) => /leq_trans H.
+        move: Hn => /H /bigmax_leqP_seq {}Hn.
+        by apply Hn.
+      * apply IH with n => [//||];
+          last by apply prefix_code_child_code_behead_seq.
+        apply /bigmax_leqP_seq => w Hw _.
+        enough ((size w).+1 <= n.+1)%N => [//|].
+        move: (leq_maxr Nl Nr) => /leq_trans H.
+        move: Hn => /H /bigmax_leqP_seq {}Hn.
+        by apply Hn.
+Qed.
 
-Fixpoint any_leaf (tree:binary_tree): option binary_word :=
+Fixpoint any_leaf (tree: binary_tree): binary_word :=
   match tree with
-  | Empty => None
+  | Empty => [::]
   | Node l r =>
-    if any_leaf l is Some w then
-      Some (true::w)
-    else if any_leaf r is Some w then
-      Some (false::w)
-    else
-      Some nil
+    if l == Empty then
+      if r == Empty then [::]
+      else true::(any_leaf r)
+    else false::(any_leaf l)
   end.
 
-Lemma any_leaf_none: forall tree,
-  reflect (any_leaf tree == None) (tree == Empty).
+Lemma any_leafP: forall (tree: binary_tree),
+  reflect (tree != Empty) (any_leaf tree \in code_of_tree tree).
 Proof.
-  move => tree; apply: (iffP idP) => [/eqP -> //|/eqP].
-  elim: tree => [//|l Hl r Hr /=].
-  case Hl': (any_leaf l) => [//|].
-  by case Hr': (any_leaf r).
+  move => tree. apply (iffP idP); elim: tree =>
+    [//|// l Hl r Hr _ /=].
+  case: ifP => [/eqP -> /=|];
+    first case: ifP => [/eqP -> //|].
+  - case: ifP => [/eqP [-> //]|_ /negP /negP /Hr H].
+    apply /mapP;
+    by exists (any_leaf r).
+  - case: ifP => [/eqP [-> //]|_ /negP /negP /Hl H].
+    rewrite mem_cat; apply /orP; left.
+    apply /mapP;
+    by exists (any_leaf l).
 Qed.
 
-Lemma any_leaf_in_code_of_tree: forall tree word,
-  any_leaf tree = Some word -> word \in code_of_tree tree.
-Proof.
-  elim => [//|l Hl r Hr /=].
-  case Hll: (any_leaf l) => [word'|].
-  - move => word [<-] /=.
-    have: (any_leaf l != None) => [|]; first by rewrite Hll.
-    move => /negP /any_leaf_none; case: l {Hl Hll} => [//| ll lr /=].
-(* TODO: This sucks :( *)
-Admitted.
+Fixpoint follow_word
+  (tree: binary_tree) (word: binary_word): binary_word :=
+  match tree, word with
+  | Empty, _ => [::]
+  | _, [::] => any_leaf tree
+  | Node l _, false::word' =>
+    if l == Empty then [::]
+    else false::(follow_word l word')
+  | Node _ r, true::word' =>
+    if r == Empty then [::]
+    else true::(follow_word r word')
+  end.
 
-Fixpoint follow_word (tree: binary_tree) (word: binary_word):
-  option binary_word :=
-    match tree, word with
-    | Empty, _ => None
-    | _, nil => any_leaf tree
-    | Node l _, false::word' =>
-      match follow_word l word' with
-      | None => Some nil
-      | Some lw' => Some (false::lw')
-      end
-    | Node _ r, true::word' =>
-      match follow_word r word' with
-      | None => Some nil
-      | Some rw' => Some (true::rw')
-      end
-    end.
-
-Lemma follow_word_nonempty: forall tree word,
-  tree != Empty -> exists word', follow_word tree word = Some word'.
+Lemma follow_word_comparable:
+  forall (tree: binary_tree) (word: binary_word),
+  tree != Empty -> follow_word tree word >=< word.
 Proof.
-  elim => [//|l Hl r Hr]; case => [/= _|].
-  - case: (any_leaf l) => [word'|]; first by exists (true::word').
-    case: (any_leaf r) => [word'|]; first by exists (false::word').
-    by exists [::].
-  - case => /= word _.
-  -- case: r Hr => [_|rl rr Hr]; first by exists [::].
-     move: (Hr word) => [//|word' ->]; by exists (true::word').
-  -- case: l Hl => [_|ll lr Hl]; first by exists [::].
-     move: (Hl word) => [//|word' ->]; by exists (false::word').
-Qed.
-
-Lemma follow_word_comparable: forall tree word word',
-  follow_word tree word = Some word' -> word' >=< word.
-Proof.
-  move => tree word word'.
-  elim: tree word word' => [//|l Hl r Hr]; case => [word' _ |];
+  move => t w.
+  elim: w t => [t _|a w IH [//|l r _ /=]];
     first by rewrite seqprefix_comparables0.
-  case => word word' /=;
-  case H: (follow_word _ _) => [word''|] [] <- //;
-  rewrite seqprefix_comparable_cons /=.
-  - by apply Hr.
-  - by apply Hl.
+  case: a; case: ifP => [//|/negP /negP /IH];
+  by rewrite seqprefix_comparable_cons => ->.
 Qed.
-
-Lemma follow_word_in_tree: forall tree word word',
-  follow_word tree word = Some word' -> word' \in code_of_tree tree.
-Proof.
-  elim => [//|l Hl r Hr].
-  case => [/=|].
-Admitted.
 
 Fixpoint complete_tree (tree: binary_tree): bool :=
   match tree with
@@ -596,19 +631,100 @@ Fixpoint complete_tree (tree: binary_tree): bool :=
     (complete_tree l && complete_tree r)
   end.
 
-Definition is_complete (P: seq binary_word): Prop :=
-  (prefix_code P) /\
-  (forall (u: binary_word), exists (v: binary_word),
-   (v \in P) && (u >=< v)).
-
-Definition complete (P: seq binary_word): bool :=
-  (prefix_code P) && (complete_tree (tree_of_code P)).
-
-Lemma completeP: forall P,
-  reflect (is_complete P) (complete P).
+Lemma complete_tree_binary_tree_merge: forall (l r: binary_tree),
+  complete_tree l ->
+  complete_tree r ->
+  complete_tree (binary_tree_merge l r).
 Proof.
-  move => P; apply (iffP andP).
-  - case => HP Htree; split => [//|u].
-    pose v := (follow_word (tree_of_code P) u).
-Admitted.
+  elim => [//|ll IHll lr IHlr [//|rl rr /=]].
+  move => /orP
+    [/andP [/eqP -> /eqP -> //]
+    |/andP [Hll Hlr]].
+  move => /orP [/andP [/eqP -> /eqP ->]|/andP [Hrl Hrr]];
+    first by rewrite !binary_tree_merget0 Hll Hlr /= orbT.
+  apply /orP; right.
+  by rewrite IHll // IHlr //.
+Qed.
+
+Lemma follow_word_mem_complete: forall 
+  (tree: binary_tree) (w: binary_word),
+  complete_tree tree -> follow_word tree w \in code_of_tree tree.
+Proof.
+  elim => [//|l IHl r IHr w /= /orP [/andP [/eqP -> /eqP ->]|]];
+    first by case: w => [//|[|] w //].
+  move => /andP [].
+  case: ifP => [/eqP -> //| Hl].
+  case: ifP => [/eqP [-> //]|Hlr].
+  case: w => [_ _|[|]w].
+  - rewrite mem_cat; apply /orP; left; apply /mapP;
+    exists (any_leaf l) => [|//];
+    by apply /any_leafP; rewrite Hl.
+  - case: ifP => [/eqP -> //|Hr _ /IHr IH].
+    rewrite mem_cat; apply /orP; right.
+    by apply/mapP; exists (follow_word r w).
+  - move => /IHl IH _; rewrite mem_cat; apply /orP; left.
+    by apply/mapP; exists (follow_word l w).
+Qed.
+
+Definition is_complete (code: seq binary_word): Prop :=
+  (code != [::]) /\
+  (prefix_code code) /\
+  (forall (u: binary_word), exists (v: binary_word),
+   (v \in code) && (v >=< u)).
+
+Definition complete (code: seq binary_word): bool :=
+  (prefix_code code) && (complete_tree (tree_of_code code)).
+
+Lemma completeP: forall (code: seq binary_word),
+  reflect (is_complete code) (complete code).
+Proof.
+  move => code; apply (iffP andP) => [[Hpref Htree]|].
+  - case Hcode: (tree_of_code code == Empty).
+    + move: Htree;
+      move/tree_of_code_empty: Hcode => /eqP -> //.
+    + split => [|];
+        first by move: Hcode; by case: code Hpref Htree.
+      split => [//|u].
+      exists (follow_word (tree_of_code code) u).
+      rewrite follow_word_comparable;
+        last by rewrite Hcode.
+      rewrite andbT -{2}[code]code_of_treeK //.
+      by apply follow_word_mem_complete.
+  - move => [Hcode [Hpref Htree]]; split => [//|].
+    move: Htree.
+    rewrite -[code]code_of_treeK //.
+    set t := (tree_of_code code).
+    have: (t = tree_of_code code) => [//|].
+    move: t => t.
+    elim: t code Hcode {Hpref} => [[//|w code /=]|l IHl r IHr /=];
+      first by move => _ _ H; move: (H [::]) => [].
+    case: ifP => [//|Hlr code Hcode Hlr' H].
+    rewrite tree_of_code_cat !tree_of_code_prepend.
+    (* TODO: here, do casework, then use the binary tree merge
+       lemma for case when neither empty.*)
+    move: Hlr H.
+    case: ifP => [/code_of_tree_nil /eqP ->|Hl];
+    case: ifP => [/code_of_tree_nil /eqP -> //|Hr] _ H /=.
+    - move: (H [:: false]) => [x /= /andP [/mapP [y _ -> //]]].
+    - rewrite /= cats0 in H;
+      move: (H [:: true]) => [x /= /andP [/mapP [y _ -> //]]].
+    - apply /orP; right; rewrite binary_tree_merget0.
+      apply /andP; split.
+      + apply IHl with (code_of_tree l).
+        * by rewrite Hl.
+        * by rewrite tree_of_codeK.
+        * move => u; move: (H (false::u)) => [v /andP []].
+          rewrite mem_cat => /orP
+            [/mapP [w Hw ->]|/mapP [w _ -> //]]. 
+          rewrite seqprefix_comparable_cons /= => Hwu.
+          by exists w; rewrite Hw Hwu.
+      + apply IHr with (code_of_tree r).
+        * by rewrite Hr.
+        * by rewrite tree_of_codeK.
+        * move => u; move: (H (true::u)) => [v /andP []].
+          rewrite mem_cat => /orP
+            [/mapP [w _ -> //]|/mapP [w Hw ->]]. 
+          rewrite seqprefix_comparable_cons /= => Hwu.
+          by exists w; rewrite Hw Hwu.
+Qed.
 
