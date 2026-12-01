@@ -1,15 +1,12 @@
 From HB Require Import structures.
+Require Import RelationClasses Morphisms.
+From Stdlib Require Import Relations.
 Require Import ssreflect ssrbool ssrfun.
-From mathcomp Require Import eqtype ssrnat zify choice generic_quotient seq.
-Open Scope quotient_scope.
-Require Import FunctionalExtensionality.
+From mathcomp Require Import eqtype ssrnat zify choice seq.
 
-(* Z-ify: to make a ring like the integers, i.e. to make it be usable with lia
-(it also imports lia) *)
-
-(* Luna attempt at making the free jonsson tarski algeba. the node operator is usually called 
-lambda in the literature and the child operators are usually called alpha_0 alpha_1. dont know if 
-we should imitate that or stick to this. (might matter if/when we change arity) *)
+Set Implicit Arguments.
+Unset Strict Implicit.
+Unset Printing Implicit Defensive.
 
 Inductive jt_expression :=
 | JEmpty: jt_expression
@@ -19,180 +16,29 @@ Inductive jt_expression :=
 
 Scheme Equality for jt_expression.
 
-(*
-
-   act: jt_expression -> Cantor -> Cantor
-
-   act t gamma :=
-   match t with
-   | JEmpty => gamma
-   | JNode tl tr =>
-    if gamma starts with 0 then
-      act tl gamma
-    else
-      act tr gamma
-   | JLeft t' =>
-     prepend 0 to (act t' gamma)
-   | JRight t' =>
-     prepend 1 to (act t' gamma)
-   end.
-
-   A reduced expression is
-   Node (Node (Node ...) Node ...)
-   and the leaves are
-   words in JLeft and JRight
-
-*)
-
-
-(* In general, all mathcomp functions for naturals are suffixed with "n",
-   so if something doesnt work with nats, try adding n. *)
-(*Print max.*)
-(*Print maxn.*)
-(*Check lt: nat -> nat -> Prop.*)
-(*Check ltn: nat -> nat -> bool.*)
-
+#[deprecated(since="2026-11-3", note="Use jt_size instead.")]
 Fixpoint jt_depth (t : jt_expression) : nat :=
   match t with
   | JEmpty => 0
-  | JNode a b =>
-      S (maxn (jt_depth a) (jt_depth b))
-  | JLeft x =>
-      S (jt_depth x)
-  | JRight x =>
-      S (jt_depth x)
+  | JNode l r =>
+    (maxn (jt_depth l) (jt_depth r)).+1
+  | JLeft w =>
+    (jt_depth w).+1
+  | JRight w =>
+(jt_depth w).+1
   end.
-
-  (* tactic_name: variable_name 
-     dropping variable name from the hypothesis into "the stack" 
-
-     tactic_name => variable_name
-     taking the variable from the stack into the hypotheses
-
-     /= is the same as simpl, but you can use it after => in-between introducing
-     vars
-
-     // - try to close goal automatically (does some simplification under the
-     hood)
-
-     by some_sequence_of_steps - do some_sequence_of_steps and then try to
-     close the goal.
-  *)
 
 #[deprecated(since="2026-09-10", note="Use depth_at_zero_is_empty instead.")]
 Lemma depth_at_most_zero_is_empty (x : jt_expression):
   (jt_depth x <= 0) -> x = JEmpty.
 Proof.
-  case x.
+case x.
   all: try by [].
 Qed.
-
-Search (_ <= 0) (_ = _).
-
-Locate "==".
-Print eq_op.
-Check @eq_op: forall (T: eqType), T -> T -> bool.
-Locate "=".
-Check @eq: forall (T: Type), T -> T -> Prop.
-Check eqP.
-
-Check eqType.
-
-(* 
-  Sorts: SProp \subset Prop \subset Set = Type_0 \subset Type_1 ...)
-  Types: Inhabitants of a sort, e.g.
-    bool: Type, so bool is a type but not a sort.
-    x = y: Prop, so the statement x = y is also a type.
-  Instances of Types, inhabants of a type, e.g. true: bool, H: x = y.
-
-  For very important logic reasons, sorts can't be types.
-  If Type: Type holds, then you get the Russel's paradox type things,
-  and that's bad (well, opinions).
-*)
-
-(* 
-  stmt: Prop,
-  H1, H2: stmt (two different proofs of stmt)
-  H2 = H2 may or may not hold (and its undecidable)
-
-  In HoTT (as far as I understand)
-  The interpretation of H1, H2: A -> B is that there are two paths
-  H1 and H2 from A to B in some ambient space that A and B inhabit.
-  Two proofs are "the same" if they are homotopy equivalent in the space,
-  there is a continuous deformation of one into the other.
-  Two proofs being different means that there is something preventing such
-  a homotopy (like a hole in the space).
-
-  stmt: SProp,
-  H1, H2: stmt (two different proofs of stmt)
-  H2 = H2 always holds
-
-  There is a price to pay, but its not too bad.
-
-  The usual advice is, if the property is actually decidable, then
-  just prove a reflection lemma and use bool instead.
-
-  stmt: T -> bool
-  H1, H2: stmt x
-  H1 = H2 because of bool_irrelevance
-
-  Record foo T := Bar {
-    x: T;
-    baz: stmt x
-  }
-  stmt x is a notation for (stmt x = true)
-
-  See 
-  https://rocq-prover.org/doc/V9.2.0/refman/addendum/sprop.html#sprop
-  for more details
-*)
-
-
-
-Check bool_irrelevance.
-
-
-(* reflect P b \approx P <-> b = true
-
-In ssreflect you usually need to prepend a "/" to a reflection lemma
-to use it as an if and only if e.g. /eqP instead of eqP.
-*)
-Goal forall (T: eqType) (x y: T), x = y -> x == y.
-Proof.
-  (*by move => T x y /eqP.*)
-
-  move => T x y H.
-  by apply /eqP.
-Qed.
-
-Goal forall (P Q: nat -> Prop) (n: nat)
-  (H: Q n <-> P n)
-  (H': (Q n -> P n) -> P n.+1),
-  P n.+1.
-Proof.
-  move => P Q n H H'.
-  (*apply H'; apply H.*)
-  exact: (H' H.1).
-Qed.
-Print reflect.
-
-(*
-ReflectT proofP: reflect P true
-reflect P true: Set = Type_0
-ReflectF proofNotP: reflect P false
-*)
 
 Lemma depth_at_zero_is_empty (x : jt_expression):
   jt_depth x = 0 -> x = JEmpty.
 Proof. by case x. Qed.
-
-(* Use Search when possible to find if goal is already proved *)
-(* Search (?x <= ?x). *)
-
-(*Lemma ref_leq: forall (n:nat), n<=n.*)
-(*Proof.*)
-(*by lia.*)
-(*Qed.*)
 
 (* Reflexivity *)
 #[deprecated(since="2026-09-10", note="Use eqxx instead.")]
@@ -200,9 +46,6 @@ Lemma jt_expression_beq_refl : reflexive jt_expression_beq.
 Proof.
   by elim => /= [|xl -> xr ->||].
 Qed.
-
-Print jt_expression_beq.
-
 
 (* Symmetry *)
 #[deprecated(since="2026-09-10", note="Use eq_sym instead.")]
@@ -213,7 +56,6 @@ Proof.
   by rewrite Hl Hr.
 Qed.
 
-
 (* Transitivity *)
 #[deprecated(since="2026-09-10", note="Use /eqP and transitivity instead.")]
 Lemma jt_expression_beq_trans : transitive jt_expression_beq.
@@ -223,34 +65,6 @@ Proof.
   - by move => zl zr /Hw {}Hw /Hw.
   - by move => xl xr /Hw {}Hw /Hw.
 Qed.
-
-
-(*Lemma jt_expression_beqP: forall x y,*)
-(*  reflect (x = y) (jt_expression_beq x y).*)
-(*Proof.*)
-(*  move => x y; apply (iffP idP) => [|->];*)
-(*    last by apply jt_expression_beq_refl.*)
-(*  elim: x y => [|xl Hl xr Hr|w Hw|w Hw]; case => //=.*)
-(*  - by move => yl yr /andP [/Hl -> /Hr ->].*)
-(*  - by move => y /Hw ->.*)
-(*  - by move => x /Hw ->.*)
-(*Qed.*)
-
-(*Check Equality.Mixin.*)
-(*Lemma jt_expression_beq_axiom :*)
-(*  Equality.axiom jt_expression_beq.*)
-(*Proof.*)
-(*  move=> x y.*)
-(*  case: (jt_expression_eq_dec x y) => [->|H].*)
-(*  - exact: jt_expression_beqP.*)
-(*  - exact: jt_expression_beqP.*)
-(*Qed.*)
-(*Definition jt_expression_eqMixin : Equality.mixin_of jt_expression :=*)
-(*  Equality.Mixin jt_expression_beq_axiom.*)
-(**)
-(*Definition jt_expression_eqType : eqType :=*)
-(*  Equality.Pack (Equality.Class jt_expression_eqMixin).*)
-
 
 Lemma jt_expression_beqP : Equality.axiom jt_expression_beq.
 Proof.
@@ -264,312 +78,797 @@ Qed.
 
 HB.instance Definition _ := hasDecEq.Build jt_expression jt_expression_beqP.
 
-Fixpoint jt_reduce_exp (t : jt_expression) : jt_expression :=
+Fixpoint jt_reduce (t : jt_expression) : jt_expression :=
   match t with
   | JEmpty => JEmpty
   | JNode a b => 
-      match jt_reduce_exp a, jt_reduce_exp b with
-      | JLeft x, JRight y => if (jt_expression_beq x y) then x else JNode (JLeft x) (JRight y)
-      | x, y => JNode x y
-      end
+    match jt_reduce a, jt_reduce b with
+    | JLeft x, JRight y =>
+      if (x == y) then x
+      else JNode (JLeft x) (JRight y)
+    | x, y => JNode x y
+    end
   | JLeft x =>
-      match jt_reduce_exp x with
-      | JNode a b => a
-      | y => JLeft y
-      end
+    match jt_reduce x with
+    | JNode a b => a
+    | y => JLeft y
+    end
   | JRight x =>
-      match jt_reduce_exp x with
-      | JNode a b => b
-      | y => JRight y
-      end
+    match jt_reduce x with
+    | JNode a b => b
+    | y => JRight y
+    end
   end.
 
-Lemma reducing_reduces_depth (t : jt_expression) : jt_depth (jt_reduce_exp t) <= jt_depth t.
+#[deprecated(since="2026-11-29", note="Use jt_reduce instead.")]
+Notation jt_reduce_exp := jt_reduce (only parsing).
+
+Fixpoint jt_reduced (t: jt_expression): bool :=
+  match t with
+  | JEmpty => true
+  | JNode l r =>
+    (jt_reduced l) &&
+    (jt_reduced r) &&
+    match l, r with
+    | JLeft l', JRight r' => l' != r'
+    | _, _ => true
+    end
+  | JLeft w => 
+    (jt_reduced w) &&
+    match w with
+    | JNode _ _ => false
+    | _ => true
+    end
+  | JRight w => 
+    (jt_reduced w) &&
+    match w with
+    | JNode _ _ => false
+    | _ => true
+    end
+  end.
+
+Lemma jt_reduced_reduceE: forall (t: jt_expression),
+  jt_reduced t -> jt_reduce t = t.
 Proof.
-  elim: t => [//|xl Hl xr Hr|w Hw|w Hw] /=.
-  - move: Hl Hr.
-    case: (jt_reduce_exp xl); case: (jt_reduce_exp xr) => /=; try lia.
-    move => yl yr.
-    (* case: ifP does cases on the condition of first if ... then block. *)
-    by case: ifP => /=; lia.
-  - by move: Hw; case (jt_reduce_exp w) => /=; lia.
-  - by move: Hw; case (jt_reduce_exp w) => /=; lia.
+  elim =>
+    [//
+    |/= l IHl r IHr /andP [/andP [Hl Hr]]
+    |w IHw /= /andP [Hw]
+    |w IHw /= /andP [Hw]].
+  - rewrite IHl // IHr //.
+    move: Hl Hr {IHl IHr}.
+    case: l => [//|//|/= l|//];
+    case: r => [//|//|//|r /= _ _];
+    by case: ifP => [//|//].
+  - rewrite IHw //.
+    move: Hw {IHw}.
+    by case: w => [//|//|//|//].
+  - rewrite IHw //.
+    move: Hw {IHw}.
+    by case: w => [//|//|//|//].
 Qed.
 
-Definition is_reduced (x: jt_expression): bool :=
-  jt_expression_beq x (jt_reduce_exp x).
+(* NOTE: We introduce a single step reduction to simplify 
+   reasoning about jt_reduce. In particular, unlike jt_reduce,
+   jt_reduce step does not perform a `match` on `jt_reduce x`,
+   which means that in proofs we do not need to perform
+   casework or induction on `jt_reduce x`, which is less
+   bureaucracy to keep track of. *)
+Fixpoint jt_reduce_step (t: jt_expression): jt_expression :=
+  match t with
+  | JEmpty => JEmpty
+  | JNode l r => 
+    if jt_reduced l then
+      if jt_reduced r then
+        if l is JLeft l' then
+          if r is JRight r' then
+            if l' == r' then l'
+            else t
+          else t
+        else t
+      else JNode l (jt_reduce_step r)
+    else JNode (jt_reduce_step l) r
+  | JLeft w =>
+    if jt_reduced w then
+      if w is JNode l _ then l
+      else t
+    else JLeft (jt_reduce_step w)
+  | JRight w =>
+    if jt_reduced w then
+      if w is JNode _ r then r
+      else t
+    else JRight (jt_reduce_step w)
+  end.
+
+Lemma jt_reduced_reduce_stepE: forall (t: jt_expression),
+  jt_reduced t -> jt_reduce_step t = t.
+Proof.
+  case => [//|/= l r /andP [/andP [-> ->]]|/= w|/= w].
+  - case: l => [//|//|l|//].
+    case: r => [//|//|//|r].
+    by case: ifP => [//|//].
+  - move => /andP [->].
+    by case: w => [//|//|//|//].
+  - move => /andP [->].
+    by case: w => [//|//|//|//].
+Qed.
+
+Lemma jt_reduceE: forall (t: jt_expression),
+  jt_reduce t = jt_reduce (jt_reduce_step t).
+Proof.
+  elim => [//|l IHl r IHr /=|w IHw /=|w IHw /=].
+  - case: ifP => [Hl|/=];
+      last by rewrite -IHl.
+    case: ifP => [Hr|/=];
+      last by rewrite -IHr.
+    rewrite !jt_reduced_reduceE //.
+    + case: l {IHl Hl} => [//|//||//].
+      by case: r {IHr Hr} => [//|//|//|//].
+    + case: l Hl Hr {IHl IHr} =>
+        [_ /= -> //|ll lr /= -> -> //|l /=|l /= -> -> //].
+      case: r => [/= -> //|rl rr /= -> -> //|r /= -> -> //|r /=].
+      by case: ifP => [_ /andP [//]|/= -> -> -> //].
+  - case: ifP => [Hw|/=];
+      last by rewrite IHw.
+    rewrite !jt_reduced_reduceE //;
+      first by case: w {IHw Hw} => [//|//|//|//].
+    by case: w Hw {IHw} =>
+      [//|/= l r /andP [/andP [//]]|/= w -> //|/= w -> //].
+  - case: ifP => [Hw|/=];
+      last by rewrite IHw.
+    rewrite !jt_reduced_reduceE //;
+      first by case: w {IHw Hw} => [//|//|//|//].
+    by case: w Hw {IHw} =>
+      [//|/= l r /andP [/andP [//]]|/= w -> //|/= w -> //].
+Qed.
 
 
-Lemma depth_ind: forall (P: jt_expression -> Prop),
-  (forall t, (forall t', jt_depth t' < jt_depth t -> P t') -> P t) ->
+(* NOTE: we are using size instead of depth because depth
+   can stay the same even when we perform a non-trivial reduction
+   (e.g. if the reduction happens in one branch of a JNode, but
+   not the other)
+   Size on the other hand always decreases, which is what we
+   prove in jt_reduce_step_size. *)
+Fixpoint jt_size (t: jt_expression): nat :=
+  match t with
+  | JEmpty => 0
+  | JNode l r => (jt_size l + jt_size r).+1
+  | JLeft w => (jt_size w).+1
+  | JRight w => (jt_size w).+1
+  end.
+
+Lemma jt_size_ind: forall (P: jt_expression -> Prop),
+  (forall t,
+    (forall t', jt_size t' < jt_size t -> P t') -> P t) ->
   forall t, P t.
 Proof.
   move => P IH t.
-  have: (exists n, jt_depth t = n); first by exists (jt_depth t).
-  move => [n].
+  set n := jt_size t.
+  have: (jt_size t = n) => [//|].
+  move: n => n.
   elim/ltn_ind: n t => n IH' t Ht.
   apply IH; rewrite Ht => t' Ht'.
-  by apply IH' with (jt_depth t').
+  by apply IH' with (jt_size t').
 Qed.
 
-Lemma jt_reduction_is_idempotent:
-  forall x, jt_reduce_exp (jt_reduce_exp x) = jt_reduce_exp x.
+Lemma jt_reduce_step_size: forall (t : jt_expression),
+  jt_reduced t = false -> jt_size (jt_reduce_step t) < jt_size t.
 Proof.
-  move => x; set n := jt_depth x; have: (jt_depth x = n) => [//|].
-  move: x n => x n; elim/ltn_ind: n x.
-  case => [_ x /depth_at_zero_is_empty -> //|n IH [//|xl xr|xw|xw] [] /=].
-  - Search maxn (_ <= _).
-  - move => H; move: (leqnn n); rewrite -{1}H geq_max => /andP [/IH Hl /IH Hr].
-    (*TODO(reiniscirpons): can we do this nicer?*)
-    move: (Hr xr Logic.eq_refl) => {Hr}; move: (Hl xl Logic.eq_refl) => {Hl}.
-    case: (jt_reduce_exp xl) => [/= _ -> //|xll xlr /= -> -> //|xlw|xlw /= -> -> //].
-    case: (jt_reduce_exp xr) => [/= -> //|||];
-    admit.
-    (*TODO(reiniscirpons): is there a more idiomatic way to do this? *)
-  - move/IH; rewrite leqnn => H; move/H: is_true_true.
-    case: (jt_reduce_exp xw) => [//|xwl xwr|xww /= -> //|xww /= -> //].
-    admit.
-  - move/IH; rewrite leqnn => H; move/H: is_true_true.
-    case: (jt_reduce_exp xw) => [//|xwl xwr|xww /= -> //|xww /= -> //].
-    admit.
+  elim => [//|l IHl r IHr|w IHw|w IHw] /=.
+  - case: ifP => [|/IHl /= Hl _];
+      last by lia.
+    case: ifP => [/= _ _|/IHr /= Hr _ _];
+      last by lia.
+    case: l {IHl} => [//|//|l|//].
+    case: r {IHr} => [//|//|//|r /negP /negP -> /=].
+    by lia.
+  - case: ifP => [/= _|/IHw /= Hw _];
+      last by lia.
+    case: w {IHw} => [//|l r _ /=|//|//].
+    by lia.
+  - case: ifP => [/= _|/IHw /= Hw _];
+      last by lia.
+    case: w {IHw} => [//|l r _ /=|//|//].
+    by lia.
+Qed.
+
+(* NOTE: Now we use the full power of size induction and the
+   one step reduction function to effectively lift the proof of 
+   jt_reduce_step_size to jt_reduce. *)
+Lemma jt_reduce_size: forall (t : jt_expression),
+  jt_reduced t = false -> jt_size (jt_reduce t) < jt_size t.
+Proof.
+  elim/jt_size_ind => t IH /jt_reduce_step_size.
+  rewrite jt_reduceE.
+  set t' := jt_reduce_step t => Hsize.
+  case Ht: (jt_reduced t');
+    first by rewrite jt_reduced_reduceE.
+  move: (IH t' Hsize Ht).
+  by lia.
+Qed.
 
 
+Lemma jt_reducedP: forall (t: jt_expression),
+  reflect (jt_reduce t = t) (jt_reduced t).
+Proof.
+  move => t; apply (iffP idP) => [|Ht];
+    first by exact: jt_reduced_reduceE.
+  case H: (jt_reduced t) => [//|].
+  move: (jt_reduce_size H).
+  by rewrite Ht ltnn.
+Qed.
 
-  (*elim/depth_ind; case => [//|xl xr IH|w IH|w IH] /=.*)
-  (*- have: (jt_reduce_exp (jt_reduce_exp xr)) = jt_reduce_exp xr;*)
-  (*    first by apply IH => /=; lia.*)
-  (*  have: (jt_reduce_exp (jt_reduce_exp xl)) = jt_reduce_exp xl;*)
-  (*  first by apply IH => /=; lia.*)
-  (*  case: (jt_reduce_exp xl) => [_ /= -> //|xll xlr|xlw|xlw].*)
-  (*    + by case: (jt_reduce_exp xr) =>*)
-  (*        [/= -> //|xrl xrr /= -> -> //|xrw /= -> -> //|xrw /= -> -> //].*)
-  (*    + case: (jt_reduce_exp xr) =>*)
-  (*        [/= -> //|xrl xrr /= -> -> //|xrw /= -> -> //|xrw].*)
-  (*      case: ifP => [/jt_expression_beqP -> /=|/= Hneq -> ->];*)
-  (*        last by rewrite Hneq.*)
-  (*      case Hrw: (jt_reduce_exp xrw) => [|xrwl xrwr|xrww|xrww].*)
-  (*      * by case.*)
-  (*      * move => Hrwl Hrwr; move: Hrw; rewrite Hrwl Hrwr => H.*)
-  (*        have: (jt_reduce_exp (jt_reduce_exp xrw) = jt_reduce_exp xrw).*)
-  (*          apply IH; admit.*)
-  (*        rewrite {1}H /= H jt_expression_beq_refl //.*)
-  (*      * by case.*)
-  (*      * by case.*)
-  (*    + case: (jt_reduce_exp xr) =>*)
-  (*      [/= -> //|xrl xrr /= -> -> //|xrw /= -> -> //|xrw /= -> -> //].*)
-  (*- have: (jt_reduce_exp (jt_reduce_exp w)) = jt_reduce_exp w;*)
-  (*    first by apply IH => /=; lia.*)
-  (*    case: (jt_reduce_exp w) => [//|wl wr /=|ww /= -> //|ww /= -> //].*)
-  (*    case: (jt_reduce_exp wl) => [[] //|wll wlr [] //|wlw|wlw []//].*)
-  (*    case Hrw: (jt_reduce_exp wr) => [|wrl wrr|wrw|wrw].*)
-  (*      * by case.*)
-  (*      * by case.*)
-  (*      * by case.*)
-  (*      * case: ifP => [|_ [] //]. admit.*)
-  (*- have: (jt_reduce_exp (jt_reduce_exp w)) = jt_reduce_exp w;*)
-  (*    first by apply IH => /=; lia.*)
-  (*    case: (jt_reduce_exp w) => [//|wl wr /=|ww /= -> //|ww /= -> //].*)
-  (*    case: (jt_reduce_exp wl) => [[] //|wll wlr [] //|wlw|wlw []//].*)
-  (*    case Hrw: (jt_reduce_exp wr) => [|wrl wrr|wrw|wrw].*)
-  (*      * by case.*)
-  (*      * by case.*)
-  (*      * by case.*)
-  (*      * case: ifP => [|_ [] //]. admit.*)
-Admitted.
+#[deprecated(
+  since="2026-11-29",
+  note="Use jt_reduce_size instead.")]
+Notation reducing_reduces_depth := jt_reduce_size
+  (only parsing).
+
+#[deprecated(
+  since="2026-11-29",
+  note="Use jt_reduced instead.")]
+Notation is_reduced := jt_reduced
+  (only parsing).
+
+Lemma jt_reduce_reduced: forall t,
+  jt_reduced (jt_reduce t).
+Proof.
+  elim/jt_size_ind => t IH.
+  case Ht: (jt_reduced t);
+    first by rewrite jt_reduced_reduceE.
+  rewrite jt_reduceE.
+  set t' := jt_reduce_step t.
+  case Ht': (jt_reduced t');
+    first by rewrite jt_reduced_reduceE.
+  by apply /IH /jt_reduce_step_size.
+Qed.
+
+Lemma jt_reduce_nlre: forall (t: jt_expression),
+  jt_reduce (JNode (JLeft t) (JRight t)) = jt_reduce t.
+Proof.
+  move => t /=.
+  set t' := jt_reduce t.
+  have: jt_reduced t';
+    first by apply jt_reduce_reduced.
+  case: t' => [//|l r /=|w /=|w /=].
+  - case: l => [//|//|l|//].
+    case: r => [//|//|//|r].
+    case: ifP => [/=|//].
+    by rewrite andbF.
+  - case: w => [//|l r|w|w]; by rewrite eq_refl.
+  - case: w => [//|l r|w|w]; by rewrite eq_refl.
+Qed.
+
+Lemma jt_reduce_ln: forall (l r: jt_expression),
+  jt_reduce (JLeft (JNode l r)) = jt_reduce l.
+Proof.
+  move => l r /=.
+  set l' := jt_reduce l.
+  have: jt_reduced l';
+    first by apply jt_reduce_reduced.
+  set r' := jt_reduce r.
+  have: jt_reduced r';
+    first by apply jt_reduce_reduced.
+  case: l' => [//|//|l'|//].
+  case: r' => [//|//|//|r'].
+  case: ifP => [_ _|//].
+  case: l' => [//|/= ll lr|//|//].
+  by rewrite !andbF.
+Qed.
+
+Lemma jt_reduce_rn: forall (l r: jt_expression),
+  jt_reduce (JRight (JNode l r)) = jt_reduce r.
+Proof.
+  move => l r /=.
+  set l' := jt_reduce l.
+  have: jt_reduced l';
+    first by apply jt_reduce_reduced.
+  set r' := jt_reduce r.
+  have: jt_reduced r';
+    first by apply jt_reduce_reduced.
+  case: l' => [//|//|l'|//].
+  case: r' => [//|//|//|r'].
+  case: ifP => [/eqP ->|//].
+  case: r' => [//|/= rl rr|//|//].
+  by rewrite !andbF.
+Qed.
+
+#[deprecated(
+  since="2026-11-29",
+  note="Use jt_reduce_reduced instead.")]
+Notation jt_reduction_is_reduced := jt_reduce_reduced
+  (only parsing).
+
+Lemma jt_reduce_idem: forall t,
+  jt_reduce (jt_reduce t) = jt_reduce t.
+Proof.
+  move => t;
+  rewrite jt_reduced_reduceE => [//|].
+  by apply jt_reduce_reduced.
+Qed.
+
+#[deprecated(
+  since="2026-11-29",
+  note="Use jt_reduce_size instead.")]
+Notation jt_reduction_is_idempotent := jt_reduce_idem
+  (only parsing).
     
 
-Lemma jt_reduction_is_reduced:
-  forall x, is_reduced (jt_reduce_exp x).
+#[deprecated(
+  since="2026-11-29",
+  note="Use jt_reduce_size instead.")]
+Notation jt_reduce_of_reduced := jt_reduced_reduceE
+  (only parsing).
+
+(*  We now endeavour to define equivalence of jt_expression's,
+  i.e. the equivalence in the Jonsson-Tarski variety, which
+  is defined as the variety satisfying the equations
+    
+    JTNode (JLeft x) (JRight x) = x
+    JLeft (JNode x y) = x
+    JRight (JNode x y) = y
+
+  To define it properly, we will first define the "single step"
+  equivalence as an inductive relation, which holds precisely when
+  one of the equations above holds (where the direction matters).
+  
+  We use an Inductive to make each equation parametric and
+  give each of the names. *)
+Inductive is_jt_equiv_step: relation jt_expression :=
+| is_jt_equiv_nlre (t: jt_expression):
+    is_jt_equiv_step (JNode (JLeft t) (JRight t)) t
+| is_jt_equiv_ln (l r: jt_expression):
+    is_jt_equiv_step (JLeft (JNode l r)) l
+| is_jt_equiv_rn (l r: jt_expression):
+    is_jt_equiv_step (JRight (JNode l r)) r.
+
+Lemma is_jt_equiv_step_size: forall (x y: jt_expression),
+  is_jt_equiv_step y x -> jt_size x < jt_size y.
 Proof.
-intro x; apply/jt_expression_beqP; by rewrite (jt_reduction_is_idempotent x).
+  move => x y [t|l r|l r] /=; by lia.
 Qed.
 
-Lemma jt_reduce_of_reduced :
-  forall x, is_reduced x = true -> jt_reduce_exp x = x.
+(* We need to close the step equality by application of
+   operations, so that, if we rewrite by a step inside
+   of a larger expression, then this is also
+   considered equivalent.
+   
+   We do this in a generic fashion for any relation on
+   jt_expression's. *)
+
+Section JonssonTarskiOperationClosure.
+Variable (relat: relation jt_expression).
+Implicit Types (l r w: jt_expression).
+
+Inductive clos_jt_ops:
+  relation jt_expression :=
+| clos_jt_step w w':
+  relat w w' -> clos_jt_ops w w'
+| clos_jt_nodel l l' (Hll: clos_jt_ops l l') r:
+  clos_jt_ops (JNode l r) (JNode l' r)
+| clos_jt_noder l r r' (Hrr: clos_jt_ops r r'):
+  clos_jt_ops (JNode l r) (JNode l r')
+| clos_jt_left w w':
+  clos_jt_ops w w' -> clos_jt_ops (JLeft w) (JLeft w')
+| clos_jt_right w w':
+  clos_jt_ops w w' -> clos_jt_ops (JRight w) (JRight w').
+End JonssonTarskiOperationClosure.
+
+(* The equivalence is now just the equivalence closure of
+   the operations closure of the the single step equivalence. *)
+Definition is_jt_equiv: relation jt_expression :=
+  clos_refl_sym_trans jt_expression (clos_jt_ops is_jt_equiv_step).
+
+(* TODO: Is this an ok notation? *)
+Local Notation "x \approx y" := (is_jt_equiv x y)
+  (at level 70, no associativity, only parsing).
+Local Notation "x ≈ y" := (x \approx y)
+  (at level 70, no associativity, only printing).
+
+(* Boilerplate to get reflexivity etc. to work with is_jt_equiv. *)
+Instance JTEquivReflexivity : Reflexive is_jt_equiv.
+Proof. by apply clos_rst_is_equiv. Qed.
+Instance JTEquivSymmetry : Symmetric is_jt_equiv.
+Proof. by apply clos_rst_is_equiv. Qed.
+Instance JTEquivTransitivity : Transitive is_jt_equiv.
+Proof. by apply clos_rst_is_equiv. Qed.
+Instance JTEquivEquivalence : Equivalence is_jt_equiv := {}.
+
+(* Adding hints to make certain things automatically
+   get solved. *)
+Hint Resolve JTEquivReflexivity JTEquivSymmetry : core.
+  
+
+(* We now prove that the equivalence relation is preserved
+   by the Jonsson-Tarski operations, which will allow us to
+   rewrite by it inside of the operations. 
+
+   This is essentially saying that closing under the operations
+   twice does not generate new equivalences. *)
+Global Instance: Proper
+  (is_jt_equiv ==> is_jt_equiv ==> is_jt_equiv) JNode.
 Proof.
-move => x hx; apply/ jt_expression_beqP; rewrite (jt_expression_beq_sym (jt_reduce_exp x) x) //.
+  move => l l'; elim =>
+    [{}l {}l' Hl r r'
+    |{}l r r'
+    |{}l {}l' _ H r r' Hr
+    |{}l {}l' l'' _ H _ H' r r' Hr].
+  - elim =>
+    [{}r {}r' Hr|{}r|{}r {}r' Hr Hr'|{}r {}r' r'' _ H _ H'].
+    + transitivity (JNode l' r);
+        first by apply /rst_step /clos_jt_nodel.
+      by apply /rst_step /clos_jt_noder.
+    + by apply /rst_step /clos_jt_nodel.
+    + transitivity (JNode l' r');
+        first by apply /rst_step /clos_jt_nodel.
+      transitivity (JNode l r);
+        last by apply /rst_step /clos_jt_nodel.
+      by symmetry.
+    + transitivity (JNode l' r') => [//|].
+      transitivity (JNode l r') => [|//].
+      symmetry.
+      by apply /rst_step /clos_jt_nodel.
+  - elim =>
+      [{}r {}r' Hrr|//|{}r {}r' _ -> //|{}r {}r' {}r'' _ -> //].
+    by apply /rst_step /clos_jt_noder.
+  - by symmetry; apply H; symmetry.
+  - transitivity (JNode l' r);
+      first by apply H.
+    by apply H'.
 Qed.
 
-Definition jt_equiv' : rel jt_expression :=
-  fun x y => jt_expression_beq (jt_reduce_exp x) (jt_reduce_exp y).
-(* Reflexivity *)
-Lemma jt_equiv'_refl : reflexive jt_equiv'.
+Global Instance: Proper (is_jt_equiv ==> is_jt_equiv) JLeft.
 Proof.
-  move=> x.
-  exact : jt_expression_beq_refl (jt_reduce_exp x).
+  move => w w'; elim =>
+    [{}w {}w' Hw|//|{}w {}w' _ -> //|{}w {}w' w'' _ -> //].
+  by apply /rst_step /clos_jt_left.
 Qed.
-(* Symmetry *)
-Lemma jt_equiv'_sym : symmetric jt_equiv'.
+
+Global Instance: Proper (is_jt_equiv ==> is_jt_equiv) JRight.
 Proof.
-  move=> x y.
-  exact : jt_expression_beq_sym (jt_reduce_exp x) (jt_reduce_exp y).
+  move => w w'; elim =>
+    [{}w {}w' Hw|//|{}w {}w' _ -> //|{}w {}w' w'' _ -> //].
+  by apply /rst_step /clos_jt_right.
 Qed.
-(* Transitivity *)
-Lemma jt_equiv'_trans : transitive jt_equiv'.
+
+(* Prove equivalence is preserved under our reduction.
+   Same as always, we prove it holds for the single step reduction,
+   then do a size induction to prove it for full reduction. *)
+Lemma is_jt_equiv_reduce_step: forall (t: jt_expression),
+  jt_reduce_step t \approx t.
 Proof.
-  move=> x y z.
-  exact : jt_expression_beq_trans (jt_reduce_exp x) (jt_reduce_exp y) (jt_reduce_exp z).
+  elim => [//|l IHl r IHr /=|w IHw /=|w IHw /=].
+  - case: ifP => [|_];
+      (* Can only do these rewrites because we registered
+         JNode as proper above. *)
+      last by rewrite IHl.
+    case: ifP => [|_];
+      last by rewrite IHr.
+    case: l {IHl} => [//|//|l|//].
+    case: r {IHr} => [//|//|//|r _ _].
+    case: ifP => [/eqP ->|//].
+    symmetry.
+    apply /rst_step /clos_jt_step /is_jt_equiv_nlre.
+  - case: ifP => [|_];
+      last by rewrite IHw.
+    case: w {IHw} => [//|l r _|//|//].
+    symmetry.
+    apply /rst_step /clos_jt_step /is_jt_equiv_ln.
+  - case: ifP => [|_];
+      last by rewrite IHw.
+    case: w {IHw} => [//|l r _|//|//].
+    symmetry.
+    apply /rst_step /clos_jt_step /is_jt_equiv_rn.
 Qed.
-Definition jt_equiv := EquivRel jt_equiv' jt_equiv'_refl jt_equiv'_sym jt_equiv'_trans.
+
+Lemma is_jt_equiv_reduce: forall (t: jt_expression),
+  jt_reduce t \approx t.
+Proof.
+  elim/jt_size_ind => t IH.
+  case Ht: (jt_reduced t);
+    first by rewrite jt_reduced_reduceE.
+  rewrite jt_reduceE -{2}[t]is_jt_equiv_reduce_step.
+  set t' := jt_reduce_step t.
+  by apply /IH /jt_reduce_step_size.
+Qed.
+
+(* Now we show a decidable version of the above predicate. *)
+Definition jt_equiv (x y: jt_expression): bool :=
+  (jt_reduce x) == (jt_reduce y).
+
+(* TODO: notations ok? *)
+Local Notation "x \equiv y" := (jt_equiv x y)
+  (at level 70, no associativity, only parsing).
+Local Notation "x ≈≈ y" := (x \equiv y)
+  (at level 70, no associativity, only printing).
+
+(* And prove it is correct via reflection. *)
+Lemma jt_equivP: forall (x y: jt_expression),
+  reflect (x \approx y) (x \equiv y).
+Proof.
+  move => x y; apply (iffP eqP) => [Hxy|];
+    first by rewrite
+      -[x]is_jt_equiv_reduce -[y]is_jt_equiv_reduce Hxy.
+  elim => [{}x {}y|//|//|{}x {}y z _ -> //].
+  elim => [w w'|l l' _ Hll r|l r r' _ Hr|w w' _ Hw|w w' _ Hw].
+  - case => [t|l r|l r].
+    + by rewrite jt_reduce_nlre.
+    + by rewrite jt_reduce_ln.
+    + by rewrite jt_reduce_rn.
+  - by rewrite /= Hll.
+  - by rewrite /= Hr.
+  - by rewrite /= Hw.
+  - by rewrite /= Hw.
+Qed.
+
+
+(* NOTE: Rocq records are the same as the usual dependent 
+   pairs, but they additionally allow us to name the fields. *)
+Record jt_elt := JElt {
+  jt_elt_exp :> jt_expression;
+  _: jt_reduced jt_elt_exp
+}.
+
+(* NOTE: The following definitions make the subtype slightly
+   nicer to use, and copies equality from the base type. *)
+(* NOTE: The warning here can be safely ignored. *)
+HB.instance Definition _ := [isSub for jt_elt_exp].
+HB.instance Definition _ := [Equality of jt_elt by <:].
 
 #[deprecated(since="2026-09-10", note="Use jt_elt instead.")]
-Definition jt_reduced_elt := { x : jt_expression | is_reduced x = true }.
+Notation jt_reduced_elt := jt_elt (only parsing).
 
-Definition jt_elt := { x : jt_expression | is_reduced x = true }.
+(* Notations to make Jonsson-Tarski elements easier to specify. *)
+Notation "'[JT' 'of' t 'by' H ']'" := (@JElt t H)
+  (format "[JT  of  t  by  H ]").
 
-Definition jt_pi (x : jt_expression) : jt_elt :=
-   exist is_reduced (jt_reduce_exp x) (jt_reduction_is_reduced x).
-Definition jt_repr (q : jt_elt) : jt_expression := sval q.
-Lemma jt_reprK : cancel jt_repr jt_pi.
+Notation "'[JT' 'of' t ']'" := ([JT of t by is_true_true])
+  (format "[JT  of  t ]").
+
+Notation "'[JT' 'by' H ']'" := (JElt H)
+  (format "[JT  by  H ]").
+
+Definition jt_pi (t: jt_expression): jt_elt :=
+  [JT of (jt_reduce t) by (jt_reduce_reduced t)].
+
+(* NOTE: The following would make jt_pi a coercion, so that
+   any jt_expression would automatically get converted to a
+   jt_elt in an appropriate context by applying jt_pi.
+   We don't do this, however, since the round-trip of
+   jt_elt -> jt_expression -> jt_elt is not necessarily the
+   identity map (since we might change the underlying
+   representative), and this can cause issues later. *)
+(*Coercion jt_pi: jt_expression >-> jt_elt.*)
+
+#[deprecated(since="2026-09-10", note="Use \val instead.")]
+Definition jt_repr (x: jt_elt) := \val x.
+
+
+(* NOTE: Lets skip formally making jt_elt a quotient of
+   jt_expression for now. It should be ok for us to
+   use this fact implicitly for now. *)
+(*HB.instance Definition _ := isQuotient.Build jt_expression jt_elt jt_reprK.*)
+
+(* NOTE: Even though we defined jt_elt to be the type which
+   will represent elements of the Jonsson-Tarski algebra,
+   it is often nicer to work with jt_expression's in functions,
+   and then prove lemmas assuming the input to the function
+   is a jt_elt.
+
+   The reason for this is that otherwise, our function can
+   implicitly depend on the proof that the jt_expression belongs
+   to jt_elt. Of course because of bool_irrelevance, all such
+   proofs are equal, but this is nevertheless a bit of a
+   pain to deal with.
+
+   So, to define functions on jt_elt's, we will
+   first define them on jt_expression's, prove that these functions
+   play nice with reduction, and then define the analogous
+   jt_elt's function and make it Canonical (which should allow
+   Rocq to infer things are jt_elts automatically).
+   *)
+
+(* We start by defining Jonsson-Tarski endomorphisms.
+   We use the hierarchy builder, since it allows us to
+   use unified names for the preservation
+   properties of the morphism. *)
+
+HB.mixin Record isJonssonTarskiEndomorphism
+  (f: jt_expression -> jt_expression) := {
+
+  jt_nodefM: forall l r, f (JNode l r) \approx JNode (f l) (f r);
+  jt_leftfM: forall w, f (JLeft w) \approx JLeft (f w);
+  jt_rightfM: forall w, f (JRight w) \approx JRight (f w);
+}.
+
+#[short(type="jt_endo")]
+HB.structure Definition JTEndo :=
+  { f of isJonssonTarskiEndomorphism f }.
+
+(* NOTE: The following will allow us to do rewrite inside of
+   an application of f when we know two expressions are
+   equivalent (and the results will be equivalent). *)
+Section ProperEndo.
+Variables (f g: jt_endo).
+
+Lemma jt_endo_reduce_step: forall (t: jt_expression),
+  f (jt_reduce_step t) \approx f t.
 Proof.
-  move=> q; apply: val_inj.
-  rewrite /jt_repr /jt_pi.
-  exact: (jt_reduce_of_reduced (sval q) (proj2_sig q)).
+  elim => [/=|l IHl r IHr /=|w Hw /=|w Hw /=];
+    first by reflexivity.
+  - case: ifP => [|_ /=];
+      last by rewrite !jt_nodefM IHl; reflexivity.
+    case: ifP => [|_ /=];
+      last by rewrite !jt_nodefM IHr; reflexivity.
+    case: l {IHl} => [//|//|l|//];
+      try by reflexivity.
+    case: r {IHr} => [//|//|//|r];
+      try by reflexivity.
+    case: ifP => [/eqP -> _ _|];
+      last by reflexivity.
+    rewrite jt_nodefM jt_leftfM jt_rightfM.
+    apply /jt_equivP /eqP.
+    by rewrite jt_reduce_nlre.
+  - case: ifP => [|_ /=];
+      last by rewrite !jt_leftfM Hw; reflexivity.
+    case: w {Hw} => [//|l r _|//|//];
+      try by reflexivity.
+    rewrite jt_leftfM jt_nodefM.
+    apply /jt_equivP /eqP.
+    by rewrite jt_reduce_ln.
+  - case: ifP => [|_ /=];
+      last by rewrite !jt_rightfM Hw; reflexivity.
+    case: w {Hw} => [//|l r _|//|//];
+      try by reflexivity.
+    rewrite jt_rightfM jt_nodefM.
+    apply /jt_equivP /eqP.
+    by rewrite jt_reduce_rn.
 Qed.
 
-HB.instance Definition _ := isQuotient.Build jt_expression jt_elt jt_reprK.
-
-(*Fixpoint jt_encode (x : jt_expression) : GenTree.tree unit :=*)
-(*  match x with*)
-(*  | JEmpty => GenTree.Leaf tt*)
-(*  | JNode x y => GenTree.Node 0 (cons (jt_encode x) (cons (jt_encode y) [::]))*)
-(*  | JLeft x => GenTree.Node 1 [:: jt_encode x]*)
-(*  | JRight x => GenTree.Node 2 [:: jt_encode x]*)
-(*  end.*)
-(*Fixpoint jt_decode (t : GenTree.tree unit) : option jt_expression :=*)
-(*  match t with*)
-(*  | GenTree.Leaf _ => Some JEmpty*)
-(*  | GenTree.Node 0 [:: x; y] =>*)
-(*      if jt_decode x is Some x' then*)
-(*        if jt_decode y is Some y' then*)
-(*          Some (JNode x' y')*)
-(*        else None*)
-(*      else None*)
-(*  | GenTree.Node 1 [:: x] =>*)
-(*      if jt_decode x is Some x' then*)
-(*        Some (JLeft x')*)
-(*      else None*)
-(*  | GenTree.Node 2 [:: x] =>*)
-(*      if jt_decode x is Some x' then*)
-(*        Some (JRight x')*)
-(*      else None*)
-(*  | _ => None*)
-(*  end.*)
-(*Lemma jt_decodeK : pcancel jt_encode jt_decode.*)
-(*Proof.*)
-(*  elim => [|x IHx y IHy|x IHx|x IHx] /=.*)
-(*  - by [].*)
-(*  - by rewrite IHx IHy.*)
-(*  - by rewrite IHx.*)
-(*  - by rewrite IHx.*)
-(*Qed.*)
-(*Definition jt_decode' (t : GenTree.tree unit) : jt_expression :=*)
-(*  odflt JEmpty (jt_decode t).*)
-(*Lemma jt_decodeK' :*)
-(*  forall x : jt_expression,*)
-(*    jt_decode' (jt_encode x) = x.*)
-(*Proof.*)
-(*  move=> x.*)
-(*  rewrite /jt_decode'.*)
-(*  move: (jt_decodeK x).*)
-(*  case: (jt_decode (jt_encode x)) => [y|] //=.*)
-(*  move=> H.*)
-(*  by inversion H.*)
-(*Qed.*)
-(**)
-(*#[hnf] HB.instance Definition _ := Choice.copy (jt_expression) (pcan_type jt_decodeK).*)
-(**)
-(*Lemma jt_enc_condition :*)
-(*  forall x : jt_expression,*)
-(*    jt_equiv' x x ->*)
-(*    jt_equiv' (jt_decode' (jt_encode x)) x.*)
-(*Proof.*)
-(*  move=> x _.*)
-(*  rewrite (jt_decodeK' x).*)
-(*  exact: jt_equiv'_refl.*)
-(*Qed.*)
-
-(*Definition jt_encModRel :*)
-(*  encModRel jt_decode' jt_encode jt_equiv :=*)
-(*  @EncModRelPack*)
-(*    jt_expression*)
-(*    (GenTree.tree unit)*)
-(*    jt_decode'*)
-(*    jt_encode*)
-(*    jt_equiv*)
-(*    jt_equiv'*)
-(*    (EncModRelClassPack*)
-(*      jt_enc_condition*)
-(*      (fun x y => erefl)).*)
-
-(*Definition jt_expression_choiceType :=*)
-(*  Choice.Pack*)
-(*    (Choice.Class*)
-(*      (HB_unnamed_factory_6 jt_decodeK)*)
-(*      (eqtype.HB_unnamed_mixin_14 jt_decodeK)).*)
-(**)
-(*Canonical jt_expression_choiceType.*)
-
-(*Definition jt_elt := {eq_quot jt_equiv}.*)
-Definition jt_proj : jt_expression -> jt_elt :=
-  @pi jt_expression jt_elt.
-
-#[deprecated(since="2026-09-10", note="Use jt_rep instead.")]
-Definition jt_rep_temp (q : jt_elt) : jt_expression := repr q.
-
-Definition jt_rep (q : jt_elt) : jt_expression := repr q.
-
-#[deprecated(since="2026-09-10", note="Use reprK instead.")]
-Lemma jt_proj_rep_temp_cancel (x: jt_elt): jt_proj (jt_rep_temp x) = x.
+Lemma jt_endo_reduce: forall (t: jt_expression),
+  f (jt_reduce t) \approx f t.
 Proof.
-  exact: reprK.
+  elim/jt_size_ind => t IH.
+  case Ht: (jt_reduced t);
+    first by rewrite jt_reduced_reduceE //; reflexivity.
+  rewrite jt_reduceE -[f t]jt_endo_reduce_step.
+  set t' := jt_reduce_step t.
+  by apply /IH /jt_reduce_step_size.
+Qed.
+  
+Global Instance: Proper (is_jt_equiv ==> is_jt_equiv) f.
+Proof.
+  move => x y /jt_equivP /eqP Hxy.
+  rewrite -jt_endo_reduce -[f y]jt_endo_reduce Hxy.
+  by reflexivity.
 Qed.
 
-(*#[deprecated(since="2026-09-10", note="Use eqmodP instead.")]*)
-(*Lemma jt_proj_ker (x y: jt_expression): *)
-(*jt_proj x = jt_proj y <-> jt_equiv x y.*)
-(*Proof.*)
-(*  split.*)
-(*  - by move /eqmodP.*)
-(*  - by move/eqmodP.*)
-(*Qed.*)
-
-(*Definition jt_rep (q : jt_elt) : jt_expression :=*)
-(*  jt_reduce_exp (jt_rep_temp q).*)
-
-#[deprecated(since="2026-09-10", note="Use reprK instead.")]
-Lemma jt_proj_rep_cancel (x: jt_elt): jt_proj (jt_rep x) = x.
+Lemma jt_endo_comp: isJonssonTarskiEndomorphism (f \o g).
 Proof.
-Admitted.
-
-#[deprecated(since="2026-09-10", note="Hopefully we can avoid using it?")]
-Lemma jt_rep_proj_cancel (x: jt_expression): jt_rep (jt_proj x) = jt_reduce_exp x.
-Proof.
-Admitted.
-
-(* TODO(reiniscirpons): WTF, ask someone about this. *)
-Lemma jt_rep_proj_cancel_mod (x: jt_expression): jt_rep (jt_proj x) = x %[mod jt_elt].
-Proof.
-  symmetry.
-  move: (piP jt_elt x) => H.
-  inversion H.
-  apply H0.
+  split => [l r|w|w].
+  - by rewrite /(_ \o _) !jt_nodefM; reflexivity.
+  - by rewrite /(_ \o _) !jt_leftfM; reflexivity.
+  - by rewrite /(_ \o _) !jt_rightfM; reflexivity.
 Qed.
 
-#[deprecated(since="2026-09-10", note="Use lift_op1 instead.")]
-Definition quotient_pass_func (f: jt_expression-> jt_expression): jt_elt -> jt_elt :=
- (fun x => jt_proj (f (jt_rep x))).
+(* Compositions should now automatically recognize they are
+   endomorphisms. *)
+HB.instance Definition _ := jt_endo_comp.
 
-#[deprecated(since="2026-09-10", note="Use lift_op2 instead.")]
-Definition quotient_pass_2func
-  (f : jt_expression -> jt_expression -> jt_expression)
-  : jt_elt -> jt_elt -> jt_elt :=
-  (fun x y => jt_proj (f (jt_rep x) (jt_rep y))).
+End ProperEndo.
 
-Definition jt_gen : jt_elt := jt_proj JEmpty.
+(* NOTE: For endomorphisms, I think defining them on jt_expression
+   only is ok. At least mathematically, the algebra
+   endomorphisms are defined by lifting a map from
+   generators to algebra terms in the obvious manner.
+   Notably, this notion does not depend at all on any
+   variety equations that might hold in the algebra.
 
-Definition jt_alpha_0: jt_elt -> jt_elt := lift_op1 jt_elt JLeft.
-Definition jt_alpha_1 : jt_elt -> jt_elt := lift_op1 jt_elt JRight.
-Definition jt_lambda : jt_elt -> jt_elt -> jt_elt := lift_op2 jt_elt JNode.
+   We can always compose an endomorphism with the projection
+   jt_pi to get a map jt_elt -> jt_elt (we dont need to
+   precompose because jt_elt's get coerced to jt_expression's
+   automatically). *)
 
-(* TODO(reiniscirpons): Add a computational spec?*)
+(* And now for automorphisms. We will define them
+   as endomorphisms admitting an inverse endomorphism.
+
+   The definition below is slightly redundant, since
+   we require the endomorphism properties for jt_inv directly
+   in the definition. We do this instead of requiring
+   (jt_inv: jt_endo), as the latter introduces some issues in
+   the hierarchy built by the hierarchy builder.
+
+   We will later define an equivalent mixin that allows us
+   to have (jt_inv: jt_endo) directly.
+*)
+
+HB.mixin Record isJonssonTarskiAutomorphism
+  (f: jt_expression -> jt_expression) &
+    isJonssonTarskiEndomorphism f := {
+  jt_inv: jt_expression -> jt_expression;
+  jt_nodeVM: forall l r,
+    jt_inv (JNode l r) \approx JNode (jt_inv l) (jt_inv r);
+  jt_leftVM: forall w,
+    jt_inv (JLeft w) \approx JLeft (jt_inv w);
+  jt_rightVM: forall w,
+    jt_inv (JRight w) \approx JRight (jt_inv w);
+  jt_compVf: forall w, jt_inv (f w) \approx w;
+  jt_compfV: forall w, f (jt_inv w) \approx w;
+}.
+
+#[short(type="jt_auto")]
+HB.structure Definition JTAuto :=
+  { f of isJonssonTarskiAutomorphism f & 
+    isJonssonTarskiEndomorphism f}.
+
+Notation "f '^-1'" := (@jt_inv f)
+  (format "f ^-1").
+
+Section AutomorphismInverse.
+Variable (f: jt_auto).
+
+HB.instance Definition _ :=
+  @isJonssonTarskiEndomorphism.Build
+    (f^-1) (@jt_nodeVM f) (@jt_leftVM f) (@jt_rightVM f).
+
+(* The inverse of an inverse has an inverse. *)
+HB.instance Definition _ :=
+  @isJonssonTarskiAutomorphism.Build
+    (f^-1) f
+    (@jt_nodefM f) (@jt_leftfM f) (@jt_rightfM f)
+    (@jt_compfV f) (@jt_compVf f).
+
+Lemma jt_invK: (f^-1)^-1 = f.
+Proof. done. Qed.
+End AutomorphismInverse.
+
+(* Here we define an equivalent mixin which starts with an
+   already existing endomorphism. We show below that it
+   defines a valid automorphism. In practice, this is likely
+   the version we want to use most often. *)
+HB.factory Record isJonssonTarskiAutomorphismWithEndoInverse
+  (f: jt_expression -> jt_expression) &
+    isJonssonTarskiEndomorphism f := {
+  jt_inv_endo: jt_endo;
+  jt_compVf_endo: forall w, jt_inv_endo (f w) \approx w;
+  jt_compfV_endo: forall w, f (jt_inv_endo w) \approx w;
+}.
+
+HB.builders Context f &
+  isJonssonTarskiAutomorphismWithEndoInverse f.
+
+Lemma jt_auto_with_endo_auto: isJonssonTarskiAutomorphism f.
+Proof.
+  split with jt_inv_endo => [l r|w|w|w|w].
+  - by rewrite !jt_nodefM.
+  - by rewrite !jt_leftfM.
+  - by rewrite !jt_rightfM.
+  - by rewrite jt_compVf_endo.
+  - by rewrite jt_compfV_endo.
+Qed.
+
+HB.instance Definition _ := jt_auto_with_endo_auto.
+
+HB.end.
+
+Section JonssonTarskiAutoTheory.
+Variables (f g: jt_auto).
+
+Lemma jt_auto_inj: forall x y,
+  f x \approx f y -> x \approx y.
+Proof.
+  move => x y Hxy.
+  by rewrite -[x](@jt_compVf f) -[y](@jt_compVf f) Hxy.
+Qed.
+
+Lemma jt_auto_comp:
+  isJonssonTarskiAutomorphismWithEndoInverse (f \o g).
+Proof.
+  split with (g^-1 \o f^-1) => [w|w] /=;
+    first by rewrite !jt_compVf.
+  by rewrite !jt_compfV.
+Qed.
+
+HB.instance Definition _ := jt_auto_comp.
+
+End JonssonTarskiAutoTheory.
